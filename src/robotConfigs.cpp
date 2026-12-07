@@ -25,7 +25,7 @@ lemlib::Drivetrain drivetrain(&left_motor_group, // left motor group
 // imu
 pros::Imu imu(9);
 // horizontal tracking wheel encoder
-pros::Rotation horizontal_encoder(20);                                                                              // The 20 is the port
+pros::Rotation horizontal_encoder(6);                                                                              // The 20 is the port we dont have one
 // vertical tracking wheel encoder
 pros::adi::Encoder vertical_encoder('C', 'D', true);
 // horizontal tracking wheel
