@@ -74,9 +74,235 @@ void autonomous() {}
  * task, not resume it from where it left off.
  */
 void opcontrol() {
-	pros::Controller master(pros::E_CONTROLLER_MASTER);
-	pros::MotorGroup left_mg({1, -2, 3});    // Creates a motor group with forwards ports 1 & 3 and reversed port 2
-	pros::MotorGroup right_mg({-4, 5, -6});  // Creates a motor group with forwards port 5 and reversed ports 4 & 6
+
+
+
+pros::Controller Controller1(pros::E_CONTROLLER_MASTER);
+
+
+// LIFT VARIABLES
+
+double liftSpeed = 0;
+const double liftRampStep = 6;
+
+// Lift movement triggered by B or distance sensor
+bool bLiftMoveActive = false;
+double bLiftTarget = 0;
+int bLiftMoveTime = 0;
+
+const int bLiftMoveDurationMs = 500;
+const double bLiftMoveSpeed = 35;
+
+// CLAW SENSOR VARIABLES
+
+bool clawSensorEnabled = true;
+bool clawCloseDelayActive = false;
+int clawCloseTime = 0;
+
+const int clawCloseDelayMs = 1000;
+
+
+// INITIALIZE
+
+void initialize() {
+    pros::lcd::initialize();
+
+    Lift.set_brake_mode(pros::E_MOTOR_BRAKE_HOLD);
+}
+
+
+// DRIVER CONTROL
+
+void DriverCont() {
+
+    FrontRot.reset_position();
+    SideRot.reset_position();
+
+    int FB = 0;
+    int turn = 0;
+
+    // Piston state: starts open
+    bool pistonOpen = true;
+    bool bWasPressed = false;
+
+    while (true) {
+
+        // TOGGLE CLAW WITH B
+
+        bool bIsPressed =
+            Controller1.get_digital(pros::E_CONTROLLER_DIGITAL_B);
+
+        bool bPressedThisLoop = bIsPressed && !bWasPressed;
+
+        if (bPressedThisLoop) {
+
+            pistonOpen = !pistonOpen;
+            Claw.set_value(pistonOpen);
+
+            if (pistonOpen) {
+
+                // Disable distance sensor while claw is open
+                clawSensorEnabled = false;
+                clawCloseDelayActive = false;
+
+                bLiftTarget = bLiftMoveSpeed;
+                bLiftMoveTime = bLiftMoveDurationMs;
+                bLiftMoveActive = true;
+
+            } else {
+
+                // Keep sensor disabled for one second
+                clawSensorEnabled = false;
+                clawCloseDelayActive = true;
+                clawCloseTime = clawCloseDelayMs;
+
+                bLiftMoveActive = false;
+                bLiftTarget = 0;
+            }
+        }
+
+        bWasPressed = bIsPressed;
+
+
+        // RE-ENABLE DISTANCE SENSOR
+
+        if (clawCloseDelayActive) {
+
+            clawCloseTime -= 30;
+
+            if (clawCloseTime <= 0 && !pistonOpen) {
+
+                clawSensorEnabled = true;
+                clawCloseDelayActive = false;
+            }
+        }
+
+
+        // DISTANCE SENSOR CLAW CONTROL
+
+        if (clawSensorEnabled && !bPressedThisLoop) {
+
+            double distanceMm = ClawD.get();
+
+            if (distanceMm >= 1 &&
+                distanceMm <= 25 &&
+                !pistonOpen) {
+
+                pistonOpen = true;
+                Claw.set_value(true);
+
+                // Disable sensor while claw is open
+                clawSensorEnabled = false;
+                clawCloseDelayActive = false;
+
+                bLiftTarget = bLiftMoveSpeed;
+                bLiftMoveTime = bLiftMoveDurationMs;
+                bLiftMoveActive = true;
+            }
+        }
+
+
+        // DRIVETRAIN
+
+        // Convert PROS controller values (-127 to 127)
+        // into the original VEX percent scale (-100 to 100)
+
+        FB = Controller1.get_analog(
+            pros::E_CONTROLLER_ANALOG_LEFT_Y
+        ) * 127 / 127;
+
+        turn = Controller1.get_analog(
+            pros::E_CONTROLLER_ANALOG_RIGHT_X
+        ) * 127 / 127;
+
+        // Original VEX voltage behavior converted to millivolts
+        LeftDrive.move_voltage((FB - turn) * 120);
+        RightDrive.move_voltage((FB + turn) * 120);
+
+
+        // LIFT CONTROLS
+
+        double liftTarget = 0;
+
+        if (bLiftMoveActive) {
+
+            liftTarget = bLiftTarget;
+            bLiftMoveTime -= 30;
+
+            if (bLiftMoveTime <= 0) {
+                bLiftMoveActive = false;
+            }
+        }
+
+        if (Controller1.get_digital(
+            pros::E_CONTROLLER_DIGITAL_L1)) {
+
+            liftTarget = 75;
+            bLiftMoveActive = false;
+
+        } else if (Controller1.get_digital(
+            pros::E_CONTROLLER_DIGITAL_L2)) {
+
+            liftTarget = -60;
+            bLiftMoveActive = false;
+        }
+
+
+        // LIFT RAMPING
+
+        if (liftSpeed < liftTarget) {
+
+            liftSpeed += liftRampStep;
+
+            if (liftSpeed > liftTarget) {
+                liftSpeed = liftTarget;
+            }
+
+        } else if (liftSpeed > liftTarget) {
+
+            liftSpeed -= liftRampStep;
+
+            if (liftSpeed < liftTarget) {
+                liftSpeed = liftTarget;
+            }
+        }
+
+
+        // LIFT MOTOR MOVEMENT
+
+        if (liftSpeed != 0) {
+
+            Lift.move(
+                static_cast<int>(liftSpeed * 127 / 100)
+            );
+
+        } else {
+
+            Lift.brake();
+        }
+
+
+        // SENSOR DISPLAY
+
+        pros::lcd::print(0, "Forward");
+        pros::lcd::print(1, "%.2f", FrontRot.get_position() / 100.0);
+
+        pros::lcd::print(2, "Sideways");
+        pros::lcd::print(3, "%.2f", SideRot.get_position() / 100.0);
+
+        pros::lcd::print(4, "%.2f", Inert.get_rotation());
+
+
+        pros::delay(30);
+    }
+}
+
+
+// PROS DRIVER CONTROL ENTRY
+
+void opcontrol() {
+    DriverCont();
+}
 
 
 	while (true) {

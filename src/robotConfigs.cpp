@@ -10,7 +10,6 @@ pros::MotorGroup right_motor_group({-20, -19}, pros::MotorGears::blue);
 pros::MotorGroup lift_motor_group({-1, 10}, pros::MotorGears::red);
 //Extra Motors
 pros::Motor Pick(1, pros::MotorGears::blue);
-
 //piston
 pros::ADIDigitalOut Claw('h', true);
 
